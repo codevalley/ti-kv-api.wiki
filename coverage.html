@@ -1,0 +1,763 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>tikvapi: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">tikvapi/main.go (90.7%)</option>
+				
+				<option value="file1">tikvapi/mock_rawkv.go (91.5%)</option>
+				
+				<option value="file2">tikvapi/rawkv_interface.go (92.9%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">// MIT License
+//
+// Copyright (c) [2023] [Narayan]
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// This is a TiKV API that allows you to store, retrieve, update and delete blobs.
+//
+// Endpoints:
+//
+// POST /blobs
+//   - Add a new blob to the TiKV store.
+//   - Request body should be a JSON object with a "blob" field.
+//   - Example: {"blob": "To be or not to be, that is the question."}
+//
+// DELETE /blobs?blob=&lt;query&gt;
+//   - Delete a blob from the TiKV store.
+//   - Query parameter "blob" should be the exact blob to delete.
+//   - Example: /blobs?blob=To%20be%20or%20not%20to%20be%2C%20that%20is%20the%20question.
+//
+// PUT /blobs?oldBlob=&lt;oldBlob&gt;&amp;newBlob=&lt;newBlob&gt;
+//   - Update a blob in the TiKV store.
+//   - Query parameter "oldBlob" should be the exact blob to update.
+//   - Query parameter "newBlob" should be the new blob to replace the old blob.
+//   - Example: /blobs?oldBlob=To%20be%20or%20not%20to%20be%2C%20that%20is%20the%20question.&amp;newBlob=To%20be%20or%20not%20to%20be%2C%20that%20is%20the%20answer.
+//
+// GET /?action=count
+//   - Get the number of blobs in the TiKV store.
+//
+// GET /?action=&lt;random&gt;
+//   - Get a random blob from the TiKV store.
+//
+// GET /?action=all
+//   - Get all blobs from the TiKV store.
+
+package main
+
+import (
+        "context"
+        "encoding/json"
+        "fmt"
+        "log"
+        "math/rand"
+        "net/http"
+        "os"
+        "time"
+
+        "github.com/tikv/client-go/v2/config"
+        "github.com/tikv/client-go/v2/rawkv"
+)
+
+const ClientPoolSize = 10
+const DefaultMonitoringInterval = 30 * time.Second
+const LogFile = "tikvApi.log"
+
+var clientPool chan RawKVClientInterface
+var ctx = context.Background()
+var pdAddrs = []string{"pd-server:2379"}
+var security = config.Security{}
+
+// main is the entry point of the TikvApi application. It sets up logging and monitoring,
+// creates a pool of TiKV clients, and handles HTTP requests for retrieving, saving, and deleting blobs.
+// It uses the rawkv package to interact with TiKV.
+func main() <span class="cov0" title="0">{
+        setupLogging(LogFile)
+        clientPool := setupClientPool(false) // not mock
+        setupMonitoring(clientPool)
+
+        mux := setupServer(clientPool)
+        log.Fatal(http.ListenAndServe(":8080", mux))
+}</span>
+
+func setupServer(clientPool chan RawKVClientInterface) *http.ServeMux <span class="cov8" title="1">{
+        mux := http.NewServeMux()
+        mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                handleRequest(w, r, clientPool)
+        }</span>)
+        <span class="cov8" title="1">return mux</span>
+}
+
+// setupClientPool creates a pool of TiKV clients and returns a channel of clients.
+// The size of the pool is determined by the clientPoolSize variable.
+// Each client is created using the rawkv.NewClient function with the provided context, PD addresses, and security options.
+// If an error occurs while creating a client, the function will log a fatal error and exit.
+// The function returns a channel of clients that can be used to perform operations on TiKV.
+func setupClientPool(useMock bool) chan RawKVClientInterface <span class="cov8" title="1">{
+        clientPool := make(chan RawKVClientInterface, ClientPoolSize)
+        for i := 0; i &lt; ClientPoolSize; i++ </span><span class="cov8" title="1">{
+                var client RawKVClientInterface
+                if useMock </span><span class="cov8" title="1">{
+                        client = NewMockRawKVClientInterface(nil) // Assuming you have the mock generated
+                }</span> else<span class="cov0" title="0"> {
+                        actualClient, err := rawkv.NewClient(ctx, pdAddrs, security)
+                        if err != nil </span><span class="cov0" title="0">{
+                                log.Fatalf("Failed to create TiKV client: %v", err)
+                        }</span>
+                        <span class="cov0" title="0">client = &amp;RawKVClientWrapper{
+                                client: actualClient,
+                        }</span>
+                }
+                <span class="cov8" title="1">clientPool &lt;- client</span>
+        }
+        <span class="cov8" title="1">return clientPool</span>
+}
+
+func getClientFromPool(clientPool chan RawKVClientInterface) RawKVClientInterface <span class="cov8" title="1">{
+        if len(clientPool) &gt; 0 &amp;&amp; cap(clientPool) &gt; 0 </span><span class="cov8" title="1">{
+                return &lt;-clientPool
+        }</span> else<span class="cov8" title="1"> {
+                return nil
+        }</span>
+}
+
+// setupLogging initializes a new logger and returns it.
+// The logger writes to a file named "tikvApi.log" in the current directory.
+// If the file does not exist, it will be created.
+// If the file already exists, new logs will be appended to the end of the file.
+// The logger uses the default logger flags for log entries.
+func setupLogging(logname string) *log.Logger <span class="cov8" title="1">{
+        logFile, err := os.OpenFile(logname, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+        if err != nil </span><span class="cov8" title="1">{
+                log.Printf("Failed to open log file: %v", err)
+                return nil
+        }</span>
+        <span class="cov8" title="1">return log.New(logFile, "", log.LstdFlags)</span>
+}
+
+// setupMonitoring sets up a goroutine that logs the number of keys in TiKV every 30 seconds.
+func setupMonitoring(clientPool chan RawKVClientInterface, interval ...time.Duration) <span class="cov8" title="1">{
+        sleepDuration := DefaultMonitoringInterval
+        if len(interval) &gt; 0 </span><span class="cov8" title="1">{
+                sleepDuration = interval[0]
+        }</span>
+
+        <span class="cov8" title="1">go func() </span><span class="cov8" title="1">{
+                for </span><span class="cov8" title="1">{
+                        time.Sleep(sleepDuration)
+                        log.Printf("Number of keys in TiKV: %d", countBlobs(&lt;-clientPool))
+                }</span>
+        }()
+}
+
+// handleRequest handles incoming HTTP requests and routes them to the appropriate handler function based on the request method.
+// It also manages a pool of rawkv clients to handle the requests.
+func handleRequest(w http.ResponseWriter, r *http.Request, clientPool chan RawKVClientInterface) <span class="cov8" title="1">{
+        client := getClientFromPool(clientPool)
+
+        if client == nil || cap(clientPool) == 0 </span><span class="cov8" title="1">{
+                http.Error(w, "Internal server error", http.StatusInternalServerError)
+                log.Println("Internal server error: clientPool empty")
+                return
+        }</span>
+
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                clientPool &lt;- client
+        }</span>()
+
+        <span class="cov8" title="1">switch r.Method </span>{
+        case http.MethodGet:<span class="cov8" title="1">
+                handleGET(w, r, client)</span>
+        case http.MethodPost:<span class="cov8" title="1">
+                handlePOST(w, r, client)</span>
+        case http.MethodDelete:<span class="cov8" title="1">
+                handleDELETE(w, r, client)</span>
+        case http.MethodPut:<span class="cov8" title="1">
+                handlePUT(w, r, client)</span>
+        default:<span class="cov8" title="1">
+                http.Error(w, "Invalid request method", http.StatusMethodNotAllowed)
+                log.Println("Invalid request method")
+                return</span>
+        }
+}
+
+// Further break down each HTTP method handler into its own function, e.g.:
+func handleGET(w http.ResponseWriter, r *http.Request, client RawKVClientInterface) <span class="cov8" title="1">{
+        action := r.URL.Path
+        log.Printf("GET action: %v", action)
+        if action == "/count" </span><span class="cov8" title="1">{
+                handleGETCount(w, client)
+        }</span> else<span class="cov8" title="1"> if action == "/all" </span><span class="cov8" title="1">{
+                handleGETAll(w, r, client)
+        }</span> else<span class="cov8" title="1"> {
+                handleGETRandom(w, r, client)
+        }</span>
+}
+
+func handlePOST(w http.ResponseWriter, r *http.Request, client RawKVClientInterface) <span class="cov8" title="1">{
+        blob := r.URL.Query().Get("blob")
+        if blob == "" </span><span class="cov8" title="1">{
+                http.Error(w, "No blob provided", http.StatusBadRequest)
+                log.Println("No blob provided")
+                return
+        }</span>
+        <span class="cov8" title="1">insertBlob(w, r, client, blob)</span>
+}
+
+func insertBlob(w http.ResponseWriter, r *http.Request, client RawKVClientInterface, blob string) <span class="cov8" title="1">{
+        // Check if the blob already exists
+        keys, _, err := client.Scan(r.Context(), []byte("blob:"), []byte("blob:~"), 100)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to retrieve blobs", http.StatusInternalServerError)
+                log.Printf("Failed to retrieve blobs: %v", err)
+                return
+        }</span>
+        <span class="cov8" title="1">for _, key := range keys </span><span class="cov8" title="1">{
+                value, err := client.Get(r.Context(), key)
+                if err != nil </span><span class="cov8" title="1">{
+                        http.Error(w, "Failed to retrieve blob", http.StatusInternalServerError)
+                        log.Printf("Failed to retrieve blob: %v", err)
+                        return
+                }</span>
+                <span class="cov8" title="1">if string(value) == blob </span><span class="cov8" title="1">{
+                        http.Error(w, "Blob already exists", http.StatusConflict)
+                        log.Println("Blob already exists")
+                        return
+                }</span>
+        }
+
+        <span class="cov8" title="1">key := fmt.Sprintf("blob:%d", time.Now().UnixNano())
+        err = client.Put(r.Context(), []byte(key), []byte(blob))
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to save blob", http.StatusInternalServerError)
+                log.Printf("Failed to save blob: %v", err)
+                return
+        }</span>
+
+        // Return the saved blob as JSON
+        <span class="cov8" title="1">resp := map[string]string{"blob": blob}
+        jsonResp, _ := json.Marshal(resp)
+        // if err != nil {
+        //         http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+        //         log.Printf("Failed to marshal response: %v", err)
+        //         return
+        // }
+        w.Header().Set("Content-Type", "application/json")
+        w.Write(jsonResp)</span>
+}
+
+func handleDELETE(w http.ResponseWriter, r *http.Request, client RawKVClientInterface) <span class="cov8" title="1">{
+        blob := r.URL.Query().Get("blob")
+        if blob == "" </span><span class="cov8" title="1">{
+                http.Error(w, "No blob provided", http.StatusBadRequest)
+                log.Println("No blob provided")
+                return
+        }</span>
+
+        <span class="cov8" title="1">keys, _, err := client.Scan(r.Context(), []byte("blob:"), []byte("blob:~"), 100)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to retrieve blobs", http.StatusInternalServerError)
+                log.Printf("Failed to retrieve blobs: %v", err)
+                return
+        }</span>
+        <span class="cov8" title="1">var keyToDelete []byte
+        for _, key := range keys </span><span class="cov8" title="1">{
+                value, err := client.Get(r.Context(), key)
+                if err != nil </span><span class="cov8" title="1">{
+                        http.Error(w, "Failed to retrieve blob", http.StatusInternalServerError)
+                        log.Printf("Failed to retrieve blob: %v", err)
+                        return
+                }</span>
+                <span class="cov8" title="1">if string(value) == blob </span><span class="cov8" title="1">{
+                        keyToDelete = key
+                        break</span>
+                }
+        }
+
+        <span class="cov8" title="1">if keyToDelete == nil </span><span class="cov8" title="1">{
+                http.Error(w, "Blob not found", http.StatusNotFound)
+                log.Println("Blob not found")
+                return
+        }</span>
+
+        <span class="cov8" title="1">err = client.Delete(r.Context(), keyToDelete)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to delete blob", http.StatusInternalServerError)
+                log.Printf("Failed to delete blob: %v", err)
+                return
+        }</span>
+
+        // Return success message as JSON
+        <span class="cov8" title="1">resp := map[string]string{"message": "Blob deleted successfully"}
+        jsonResp, _ := json.Marshal(resp)
+        // if err != nil {
+        //         http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+        //         log.Printf("Failed to marshal response: %v", err)
+        //         return
+        // }
+        w.Header().Set("Content-Type", "application/json")
+        w.Write(jsonResp)</span>
+}
+
+func handlePUT(w http.ResponseWriter, r *http.Request, client RawKVClientInterface) <span class="cov8" title="1">{
+        oldBlob := r.URL.Path[1:]
+        if oldBlob == "" </span><span class="cov8" title="1">{
+                http.Error(w, "No old blob provided", http.StatusBadRequest)
+                log.Println("No old blob provided")
+                return
+        }</span>
+        <span class="cov8" title="1">newBlob := r.URL.Query().Get("newBlob")
+        if newBlob == "" </span><span class="cov0" title="0">{
+                insertBlob(w, r, client, oldBlob)
+                return
+        }</span>
+
+        <span class="cov8" title="1">keys, _, err := client.Scan(r.Context(), []byte("blob:"), []byte("blob:~"), 100)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to retrieve blobs", http.StatusInternalServerError)
+                log.Printf("Failed to retrieve blobs: %v", err)
+                return
+        }</span>
+        <span class="cov8" title="1">var keyToUpdate []byte
+        for _, key := range keys </span><span class="cov8" title="1">{
+                value, err := client.Get(r.Context(), key)
+                if err != nil </span><span class="cov8" title="1">{
+                        http.Error(w, "Failed to retrieve blob", http.StatusInternalServerError)
+                        log.Printf("Failed to retrieve blob: %v", err)
+                        return
+                }</span>
+                <span class="cov8" title="1">if string(value) == oldBlob </span><span class="cov8" title="1">{
+                        keyToUpdate = key
+                        break</span>
+                }
+        }
+
+        <span class="cov8" title="1">if keyToUpdate == nil </span><span class="cov8" title="1">{
+                http.Error(w, "Blob not found", http.StatusNotFound)
+                log.Println("Blob not found")
+                return
+        }</span>
+
+        <span class="cov8" title="1">err = client.Put(r.Context(), keyToUpdate, []byte(newBlob))
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to update blob", http.StatusInternalServerError)
+                log.Printf("Failed to update blob: %v", err)
+                return
+        }</span>
+
+        // Return the updated blob as JSON
+        <span class="cov8" title="1">resp := map[string]string{"blob": newBlob}
+        jsonResp, _ := json.Marshal(resp)
+        // if err != nil {
+        //         http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+        //         log.Printf("Failed to marshal response: %v", err)
+        //         return
+        // }
+        w.Header().Set("Content-Type", "application/json")
+        w.Write(jsonResp)</span>
+}
+
+func handleGETCount(w http.ResponseWriter, client RawKVClientInterface) <span class="cov8" title="1">{
+        count := countBlobs(client)
+        resp := map[string]int{"count": count}
+        jsonResp, _ := json.Marshal(resp)
+        // if err != nil {
+        //         http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+        //         log.Printf("Failed to marshal response: %v", err)
+        //         return
+        // }
+        w.Header().Set("Content-Type", "application/json")
+        w.Write(jsonResp)
+}</span>
+
+func handleGETAll(w http.ResponseWriter, r *http.Request, client RawKVClientInterface) <span class="cov8" title="1">{
+        keys, _, err := client.Scan(r.Context(), []byte("blob:"), []byte("blob:~"), 100)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to retrieve blobs", http.StatusInternalServerError)
+                log.Printf("Failed to retrieve blobs: %v", err)
+                return
+        }</span>
+        <span class="cov8" title="1">if len(keys) == 0 </span><span class="cov0" title="0">{
+                http.Error(w, "No blobs found", http.StatusNotFound)
+                log.Println("No blobs found")
+                return
+        }</span>
+
+        // Retrieve all blobs' values
+        <span class="cov8" title="1">var blobs []string
+        for _, key := range keys </span><span class="cov8" title="1">{
+                value, err := client.Get(r.Context(), key)
+                if err != nil </span><span class="cov8" title="1">{
+                        http.Error(w, "Failed to retrieve blob", http.StatusInternalServerError)
+                        log.Printf("Failed to retrieve blob: %v", err)
+                        return
+                }</span>
+                <span class="cov0" title="0">blobs = append(blobs, string(value))</span>
+        }
+
+        // Return all blobs as JSON array
+        <span class="cov0" title="0">resp := map[string][]string{"blobs": blobs}
+        jsonResp, _ := json.Marshal(resp)
+        // if err != nil {
+        //         http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+        //         log.Printf("Failed to marshal response: %v", err)
+        //         return
+        // }
+        w.Header().Set("Content-Type", "application/json")
+        w.Write(jsonResp)</span>
+}
+
+func handleGETRandom(w http.ResponseWriter, r *http.Request, client RawKVClientInterface) <span class="cov8" title="1">{
+        keys, _, err := client.Scan(r.Context(), []byte("blob:"), []byte("blob:~"), 100)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to retrieve blobs", http.StatusInternalServerError)
+                log.Printf("Failed to retrieve blobs: %v", err)
+                return
+        }</span>
+        <span class="cov8" title="1">if len(keys) == 0 </span><span class="cov8" title="1">{
+                http.Error(w, "No blobs found", http.StatusNotFound)
+                log.Println("No blobs found")
+                return
+        }</span>
+
+        // Use local random generator to select a random blob
+        <span class="cov8" title="1">randGen := rand.New(rand.NewSource(time.Now().UnixNano()))
+        randomIndex := randGen.Intn(len(keys))
+        randomKey := keys[randomIndex]
+        value, err := client.Get(r.Context(), randomKey)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, "Failed to retrieve blob", http.StatusInternalServerError)
+                log.Printf("Failed to retrieve blob: %v", err)
+                return
+        }</span>
+        <span class="cov8" title="1">blob := string(value)
+
+        // Return the blob (either provided or retrieved) as JSON
+        resp := map[string]string{"blob": blob}
+        jsonResp, _ := json.Marshal(resp)
+        // if err != nil {
+        //         http.Error(w, "Failed to marshal response", http.StatusInternalServerError)
+        //         log.Printf("Failed to marshal response: %v", err)
+        //         return
+        // }
+        w.Header().Set("Content-Type", "application/json")
+        w.Write(jsonResp)</span>
+}
+
+// Implement countBlobs function to count the number of blobs in the TiKV store.
+func countBlobs(client RawKVClientInterface) int <span class="cov8" title="1">{
+        if client == nil </span><span class="cov8" title="1">{
+                log.Println("Client is nil")
+                return -1
+        }</span>
+
+        <span class="cov8" title="1">keys, _, err := client.Scan(ctx, []byte("blob:"), []byte("blob:~"), 100)
+        if err != nil </span><span class="cov8" title="1">{
+                log.Printf("Failed to count blobs: %v", err)
+                return -1
+        }</span>
+        <span class="cov8" title="1">return len(keys)</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">// Code generated by MockGen. DO NOT EDIT.
+// Source: rawkv_interface.go
+
+// Package main is a generated GoMock package.
+package main
+
+import (
+        context "context"
+        reflect "reflect"
+
+        gomock "github.com/golang/mock/gomock"
+        rawkv "github.com/tikv/client-go/v2/rawkv"
+)
+
+// MockRawKVClientInterface is a mock of RawKVClientInterface interface.
+type MockRawKVClientInterface struct {
+        ctrl     *gomock.Controller
+        recorder *MockRawKVClientInterfaceMockRecorder
+}
+
+// MockRawKVClientInterfaceMockRecorder is the mock recorder for MockRawKVClientInterface.
+type MockRawKVClientInterfaceMockRecorder struct {
+        mock *MockRawKVClientInterface
+}
+
+// NewMockRawKVClientInterface creates a new mock instance.
+func NewMockRawKVClientInterface(ctrl *gomock.Controller) *MockRawKVClientInterface <span class="cov8" title="1">{
+        mock := &amp;MockRawKVClientInterface{ctrl: ctrl}
+        mock.recorder = &amp;MockRawKVClientInterfaceMockRecorder{mock}
+        return mock
+}</span>
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockRawKVClientInterface) EXPECT() *MockRawKVClientInterfaceMockRecorder <span class="cov8" title="1">{
+        return m.recorder
+}</span>
+
+// Delete mocks base method.
+func (m *MockRawKVClientInterface) Delete(ctx context.Context, key []byte, options ...rawkv.RawOption) error <span class="cov8" title="1">{
+        m.ctrl.T.Helper()
+        varargs := []interface{}{ctx, key}
+        for _, a := range options </span><span class="cov0" title="0">{
+                varargs = append(varargs, a)
+        }</span>
+        <span class="cov8" title="1">ret := m.ctrl.Call(m, "Delete", varargs...)
+        ret0, _ := ret[0].(error)
+        return ret0</span>
+}
+
+// Delete indicates an expected call of Delete.
+func (mr *MockRawKVClientInterfaceMockRecorder) Delete(ctx, key interface{}, options ...interface{}) *gomock.Call <span class="cov8" title="1">{
+        mr.mock.ctrl.T.Helper()
+        varargs := append([]interface{}{ctx, key}, options...)
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockRawKVClientInterface)(nil).Delete), varargs...)
+}</span>
+
+// Get mocks base method.
+func (m *MockRawKVClientInterface) Get(ctx context.Context, key []byte, options ...rawkv.RawOption) ([]byte, error) <span class="cov8" title="1">{
+        m.ctrl.T.Helper()
+        varargs := []interface{}{ctx, key}
+        for _, a := range options </span><span class="cov0" title="0">{
+                varargs = append(varargs, a)
+        }</span>
+        <span class="cov8" title="1">ret := m.ctrl.Call(m, "Get", varargs...)
+        ret0, _ := ret[0].([]byte)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1</span>
+}
+
+// Get indicates an expected call of Get.
+func (mr *MockRawKVClientInterfaceMockRecorder) Get(ctx, key interface{}, options ...interface{}) *gomock.Call <span class="cov8" title="1">{
+        mr.mock.ctrl.T.Helper()
+        varargs := append([]interface{}{ctx, key}, options...)
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockRawKVClientInterface)(nil).Get), varargs...)
+}</span>
+
+// Put mocks base method.
+func (m *MockRawKVClientInterface) Put(ctx context.Context, key, value []byte, options ...rawkv.RawOption) error <span class="cov8" title="1">{
+        m.ctrl.T.Helper()
+        varargs := []interface{}{ctx, key, value}
+        for _, a := range options </span><span class="cov0" title="0">{
+                varargs = append(varargs, a)
+        }</span>
+        <span class="cov8" title="1">ret := m.ctrl.Call(m, "Put", varargs...)
+        ret0, _ := ret[0].(error)
+        return ret0</span>
+}
+
+// Put indicates an expected call of Put.
+func (mr *MockRawKVClientInterfaceMockRecorder) Put(ctx, key, value interface{}, options ...interface{}) *gomock.Call <span class="cov8" title="1">{
+        mr.mock.ctrl.T.Helper()
+        varargs := append([]interface{}{ctx, key, value}, options...)
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Put", reflect.TypeOf((*MockRawKVClientInterface)(nil).Put), varargs...)
+}</span>
+
+// Scan mocks base method.
+func (m *MockRawKVClientInterface) Scan(ctx context.Context, startKey, endKey []byte, limit int, options ...rawkv.RawOption) ([][]byte, [][]byte, error) <span class="cov8" title="1">{
+        m.ctrl.T.Helper()
+        varargs := []interface{}{ctx, startKey, endKey, limit}
+        for _, a := range options </span><span class="cov0" title="0">{
+                varargs = append(varargs, a)
+        }</span>
+        <span class="cov8" title="1">ret := m.ctrl.Call(m, "Scan", varargs...)
+        ret0, _ := ret[0].([][]byte)
+        ret1, _ := ret[1].([][]byte)
+        ret2, _ := ret[2].(error)
+        return ret0, ret1, ret2</span>
+}
+
+// Scan indicates an expected call of Scan.
+func (mr *MockRawKVClientInterfaceMockRecorder) Scan(ctx, startKey, endKey, limit interface{}, options ...interface{}) *gomock.Call <span class="cov8" title="1">{
+        mr.mock.ctrl.T.Helper()
+        varargs := append([]interface{}{ctx, startKey, endKey, limit}, options...)
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Scan", reflect.TypeOf((*MockRawKVClientInterface)(nil).Scan), varargs...)
+}</span>
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package main
+
+import (
+        "context"
+        "fmt"
+
+        "github.com/tikv/client-go/v2/rawkv"
+)
+
+// RawKVClientInterface is an interface that wraps the rawkv.Client methods used in main.go
+type RawKVClientInterface interface {
+        Get(ctx context.Context, key []byte, options ...rawkv.RawOption) ([]byte, error)
+        Put(ctx context.Context, key []byte, value []byte, options ...rawkv.RawOption) error
+        Delete(ctx context.Context, key []byte, options ...rawkv.RawOption) error
+        Scan(ctx context.Context, startKey []byte, endKey []byte, limit int, options ...rawkv.RawOption) ([][]byte, [][]byte, error)
+}
+
+// RawKVClientWrapper is a struct that wraps the rawkv.Client object and implements the RawKVClientInterface interface
+type RawKVClientWrapper struct {
+        client RawKVClientInterface
+}
+
+// Get is a method of the RawKVClientWrapper struct that calls the Get method on the underlying rawkv.Client object
+func (r *RawKVClientWrapper) Get(ctx context.Context, key []byte, options ...rawkv.RawOption) ([]byte, error) <span class="cov8" title="1">{
+        if ctx.Err() != nil </span><span class="cov8" title="1">{
+                return nil, ctx.Err()
+        }</span>
+        <span class="cov8" title="1">return r.client.Get(ctx, key, options...)</span>
+}
+
+// Put is a method of the RawKVClientWrapper struct that calls the Put method on the underlying rawkv.Client object
+func (r *RawKVClientWrapper) Put(ctx context.Context, key []byte, value []byte, options ...rawkv.RawOption) error <span class="cov8" title="1">{
+        if ctx.Err() != nil </span><span class="cov8" title="1">{
+                return ctx.Err()
+        }</span>
+        <span class="cov8" title="1">return r.client.Put(ctx, key, value, options...)</span>
+}
+
+// Delete is a method of the RawKVClientWrapper struct that calls the Delete method on the underlying rawkv.Client object
+func (r *RawKVClientWrapper) Delete(ctx context.Context, key []byte, options ...rawkv.RawOption) error <span class="cov8" title="1">{
+        if ctx.Err() != nil </span><span class="cov8" title="1">{
+                return ctx.Err()
+        }</span>
+        <span class="cov8" title="1">return r.client.Delete(ctx, key, options...)</span>
+}
+
+// Scan is a method of the RawKVClientWrapper struct that calls the Scan method on the underlying rawkv.Client object
+func (r *RawKVClientWrapper) Scan(ctx context.Context, startKey []byte, endKey []byte, limit int, options ...rawkv.RawOption) ([][]byte, [][]byte, error) <span class="cov8" title="1">{
+        if ctx.Err() != nil </span><span class="cov0" title="0">{
+                return nil, nil, ctx.Err()
+        }</span>
+        <span class="cov8" title="1">return r.client.Scan(ctx, startKey, endKey, limit, options...)</span>
+}
+
+// NewRawKVClientWrapper is a function that creates a new instance of the RawKVClientWrapper struct, wrapping the provided rawkv.Client object
+func NewRawKVClientWrapper(client RawKVClientInterface) *RawKVClientWrapper <span class="cov8" title="1">{
+        return &amp;RawKVClientWrapper{
+                client: client,
+        }
+}</span>
+
+// CustomError is a struct that represents a custom error with a message and code
+type CustomError struct {
+        message string
+        code    int
+}
+
+// Error is a method of the CustomError struct that returns a formatted error message
+func (e *CustomError) Error() string <span class="cov8" title="1">{
+        return fmt.Sprintf("Error code: %d, Message: %s", e.code, e.message)
+}</span>
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
